@@ -1,0 +1,44 @@
+name: Weather and News Agent
+
+on:
+  schedule:
+    # GitHub cron is UTC and can start a few minutes late, so the job starts 15 minutes
+    # before the target time. app.py then waits and sends at the exact second set in SEND_AT.
+    # 01:45 UTC = 07:15 IST  ->  email is sent at 07:30:00 IST (see SEND_AT below).
+    - cron: "45 1 * * *"
+  workflow_dispatch:
+    inputs:
+      send_at:
+        description: "Optional local send time HH:MM:SS (Asia/Kolkata). Leave empty to send immediately."
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: weather-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  send-briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Send weather and news briefing
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
+          # Scheduled runs send at 07:30:00 IST. Manual runs use the input (empty = now).
+          SEND_AT: ${{ github.event_name == 'schedule' && '07:30:00' || inputs.send_at }}
+        run: python app.py
